@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         2026 Fetlife Member Filter
 // @namespace    http://tampermonkey.net/
-// @version      2.22
+// @version      2.23
 // @description  Filter FetLife member lists by gender, age, role, location and recent activity. Loads up to 100 pages at once and filters cards before they render.
 // @author       Bull864
 // @author       genevera
@@ -216,19 +216,40 @@
     console.debug(`[FiLi] unrecognised ${label}: ${JSON.stringify(value)}`);
   }
 
-  /**
-   * Parse a card element and return whether it should be hidden.
-   * Returns null if the card is an org card (handled separately).
-   */
+  // FetLife marks organization profiles with an "ORG" badge next to the name,
+  // and they have no age/gender line. The original script only looked for a
+  // span titled "Organization…", and orgs got past "Show organization
+  // profiles" being unticked. So the badge is also matched by its text.
+  // textContent, not innerText, so judging a card still forces no layout.
+  const ORG_BADGE_RE = /^(org|organi[sz]ation)$/i;
+
+  function isOrgCard(card) {
+    if (card.querySelector('[title^="Organization" i]')) return true;
+    for (const el of card.querySelectorAll("span, div, small, abbr")) {
+      if (el.childElementCount !== 0) continue;
+      const text = el.textContent.trim();
+      if (!ORG_BADGE_RE.test(text)) continue;
+      // A member actually named "Org": that's the whole link text, not a badge.
+      const link = el.closest("a");
+      if (link && link.textContent.trim() === text) continue;
+      return true;
+    }
+    return false;
+  }
+
+  /** Parse a card element and return whether it should be hidden. */
   function shouldHide(card) {
+    // ── Organizations ── no age, gender or role, so only their own toggle applies.
+    if (isOrgCard(card)) {
+      if (settings.showOrgs) return false;
+      lastHideReason = "orgs";
+      return true;
+    }
+
     const aslEl = card.querySelector("span.text-sm.font-bold.text-gray-300");
 
-    // Org card path
-    if (!aslEl) {
-      const isOrg = !!card.querySelector('span[title^="Organization"]');
-      if (isOrg && !settings.showOrgs) return true;
-      return false;
-    }
+    // No age/gender line and not an org: nothing to judge, so leave it shown.
+    if (!aslEl) return false;
 
     const aslText = aslEl.innerText.trim();
 
@@ -319,6 +340,7 @@
   // lastHideReason; it defaults to "filters" for the non-activity checks.
   const HIDE_LABELS = {
     filters: "by your filters",
+    orgs: "organizations",
     blocked: "hidden by you",
     inactive: "inactive",
     unchecked: "not checked yet",
@@ -595,7 +617,7 @@
           <b>Other filters</b><br />
           <label>
             <input type="checkbox" id="FiLiShowOrgs" ${settings.showOrgs ? "checked" : ""}>
-            Show organization profiles
+            Show organization profiles (the ones marked ORG)
           </label><br />
           <label>
             <input type="checkbox" id="FiLiShowOnlyWithVids" ${settings.showOnlyWithVids ? "checked" : ""}>
@@ -1737,9 +1759,10 @@
   // Save & apply, Temporarily show all and the hidden count like any other.
   const originalShouldHide = shouldHide;
   shouldHide = function shouldHideWithActivity(card) {
+    // The base filter may name a finer reason (organizations) than this default.
+    lastHideReason = "filters";
     if (originalShouldHide(card)) {
       delete card.dataset.filiEligible;
-      lastHideReason = "filters";
       return true;
     }
     // Passed every other filter, so this member is worth an activity lookup.

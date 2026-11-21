@@ -26,7 +26,7 @@ how many members are hidden and why.*
 | **Roles** | Same as genders, for every role FetLife lists (dom, domme, brat, bottom and so on). |
 | **Location** | Text match against the member's location, e.g. `California`. Leave it empty to turn it off. |
 | **Videos / writings** | Only show profiles that have videos, or writings. |
-| **Organizations** | Show or hide organization profiles. |
+| **Organizations** | Show or hide organization profiles (the ones FetLife marks ORG). |
 | **Last activity** | Hide members who haven't been active in the last N days, weeks, months or years. |
 
 Other tools:
